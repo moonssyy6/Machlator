@@ -288,6 +288,7 @@ std::shared_ptr<VideoFrame> frame_from_image(AImage* img, int w, int h, int64_t 
     AImage_getHeight(img, &ih);
     AImage_getFormat(img, &ifmt);
     AImage_getNumberOfPlanes(img, &planes);
+    if (planes < 3 || iw <= 0 || ih <= 0) return nullptr;
     w = std::min(w, iw);
     h = std::min(h, ih);
     uint8_t* p[3] = {};
@@ -307,23 +308,34 @@ std::shared_ptr<VideoFrame> frame_from_image(AImage* img, int w, int h, int64_t 
         AImage_getPlaneRowStride(img, i, &row[i]);
         AImage_getPlanePixelStride(img, i, &pix[i]);
     }
-    auto f = new_frame(w & ~1, h & ~1, pts);
-    w = f->width;
-    h = f->height;
-    for (int y = 0; y < h; ++y) std::memcpy(f->plane(0) + f->y_stride * y, p[0] + static_cast<size_t>(row[0]) * y, w);
-    uint8_t* uv = f->plane(1);
-    const bool nv12 = pix[1] == 2 && pix[2] == 2 && p[2] == p[1] + 1 && row[1] == row[2];
+    // Validate each plane independently: Android does not guarantee padding
+    // after the final sample, even for interleaved chroma planes.
+    w &= ~1;
+    h &= ~1;
+    auto readable = [&](int i, int cols, int rows) {
+        if (cols <= 0 || rows <= 0 || len[i] <= 0 || row[i] <= 0 || pix[i] <= 0) return false;
+        const uint64_t span = uint64_t(cols - 1) * uint64_t(pix[i]) + 1;
+        const uint64_t need = uint64_t(rows - 1) * uint64_t(row[i]) + span;
+        return span <= uint64_t(row[i]) && need <= uint64_t(len[i]);
+    };
+    if (!readable(0, w, h) || !readable(1, w / 2, h / 2) || !readable(2, w / 2, h / 2)) {
+        if (why) *why = "invalid or truncated YUV image plane";
+        return nullptr;
+    }
+    auto f = new_frame(w, h, pts);
+    for (int y = 0; y < h; ++y) {
+        const uint8_t* src = p[0] + static_cast<size_t>(row[0]) * y;
+        uint8_t* dst = f->plane(0) + f->y_stride * y;
+        if (pix[0] == 1) std::memcpy(dst, src, w);
+        else for (int x = 0; x < w; ++x) dst[x] = src[static_cast<size_t>(x) * pix[0]];
+    }
     for (int y = 0; y < h / 2; ++y) {
-        uint8_t* d = uv + f->uv_stride * y;
+        uint8_t* d = f->plane(1) + f->uv_stride * y;
         const uint8_t* u = p[1] + static_cast<size_t>(row[1]) * y;
-        if (nv12) {
-            std::memcpy(d, u, w);
-            continue;
-        }
         const uint8_t* v = p[2] + static_cast<size_t>(row[2]) * y;
         for (int x = 0; x < w / 2; ++x) {
-            d[2 * x] = u[x * pix[1]];
-            d[2 * x + 1] = v[x * pix[2]];
+            d[2 * x] = u[static_cast<size_t>(x) * pix[1]];
+            d[2 * x + 1] = v[static_cast<size_t>(x) * pix[2]];
         }
     }
     return f;
@@ -941,7 +953,8 @@ void Playback::video_thread() {
             } else if (picture) {
                 size_t cap = 0;
                 const uint8_t* out = AMediaCodec_getOutputBuffer(codec, static_cast<size_t>(oi), &cap);
-                if (out && byte_layout_known(color)) {
+                if (out && bi.offset >= 0 && bi.size > 0 && static_cast<size_t>(bi.offset) <= cap &&
+                    static_cast<size_t>(bi.size) <= cap - static_cast<size_t>(bi.offset) && byte_layout_known(color)) {
                     frame = frame_from_bytes(out + bi.offset, static_cast<size_t>(bi.size), color, stride, slice, info_.width,
                                              info_.height, pts);
                 } else if (lost == 0) {
@@ -1420,7 +1433,8 @@ struct TrackDecoder::Impl {
             } else if (picture) {
                 size_t cap = 0;
                 const uint8_t* buf = AMediaCodec_getOutputBuffer(codec, static_cast<size_t>(oi), &cap);
-                if (buf && byte_layout_known(color)) {
+                if (buf && bi.offset >= 0 && bi.size > 0 && static_cast<size_t>(bi.offset) <= cap &&
+                    static_cast<size_t>(bi.size) <= cap - static_cast<size_t>(bi.offset) && byte_layout_known(color)) {
                     frame = frame_from_bytes(buf + bi.offset, static_cast<size_t>(bi.size), color, stride, slice, info.width,
                                              info.height, pts);
                 } else if (lost == 0) {
