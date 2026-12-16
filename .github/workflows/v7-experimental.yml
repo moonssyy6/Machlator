@@ -1,0 +1,38 @@
+name: V7 experimental APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .deps
+          key: apk-toolchain-${{ hashFiles('tools/toolchain.py') }}
+      - name: Configure separate V7 package
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/build_apk.py")
+          s = p.read_text()
+          marker = "VARIANTS = {"
+          assert marker in s
+          s = s.replace(marker, marker + '\n    "v7": ("com.K1rAQu.MachlatorV7", "Machlator V7", "ld", ROOT / "work" / "Machlator-V7.apk"),', 1)
+          p.write_text(s)
+          PY
+      - name: Build signed experimental APK
+        env:
+          MACHLATOR_FULL_SPEED: "1"
+        run: python3 tools/build_apk.py --keep-version --v7 --accept-licenses
+      - name: Verify APK signature
+        run: |
+          signer=$(find .deps "${ANDROID_HOME:-/nonexistent}" -path '*build-tools*' -name apksigner -type f 2>/dev/null | sort | tail -1)
+          "$signer" verify --verbose --print-certs work/Machlator-V7.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Machlator-V7
+          path: work/Machlator-V7.apk
+          if-no-files-found: error
