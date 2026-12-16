@@ -1,0 +1,38 @@
+name: V5 experimental APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .deps
+          key: apk-toolchain-${{ hashFiles('tools/toolchain.py') }}
+      - name: Configure separate V5 package
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/build_apk.py")
+          s = p.read_text()
+          marker = "VARIANTS = {"
+          assert marker in s
+          s = s.replace(marker, marker + '\n    "v5": ("com.K1rAQu.MachlatorV5", "Machlator V5", "ld", ROOT / "work" / "Machlator-V5.apk"),', 1)
+          p.write_text(s)
+          PY
+      - name: Build signed experimental APK
+        env:
+          MACHLATOR_FULL_SPEED: "1"
+        run: python3 tools/build_apk.py --keep-version --v5 --accept-licenses
+      - name: Verify APK signature
+        run: |
+          signer=$(find .deps "${ANDROID_HOME:-/nonexistent}" -path '*build-tools*' -name apksigner -type f 2>/dev/null | sort | tail -1)
+          "$signer" verify --verbose --print-certs work/Machlator-V5.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Machlator-V5
+          path: work/Machlator-V5.apk
+          if-no-files-found: error
