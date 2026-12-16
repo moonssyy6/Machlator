@@ -1706,7 +1706,7 @@ void configure_metal(const RunnerConfig& cfg, const MarkerSettings& m, GameProfi
     mdo.texture_pool = m.texture_pool;
     mdo.linear_alias = m.linear_alias;
     mdo.shader_modules_on_disk = m.shader_modules_on_disk;
-    mdo.pipeline_library = m.pipeline_library;
+    mdo.pipeline_library = false;  // V7 diagnostic: use full graphics pipelines
     mdo.compute_precompile = m.compute_precompile;
     mdo.function_constants = m.function_constants;
     mdo.alpha_to_coverage = m.alpha_to_coverage;
@@ -1714,7 +1714,8 @@ void configure_metal(const RunnerConfig& cfg, const MarkerSettings& m, GameProfi
     mdo.full_mip_chain = m.full_mip_chain;
     mdo.vis_all_visible = m.vis_all_visible;
 
-    mdo.sync_test_sites = m.sync_test_sites;
+    mdo.sync_test_sites = m.sync_test_sites | 15u;
+    MLR_LOGW(kTag, "V7 diagnostic: full graphics pipelines and full render/compute/blit barriers");
     mdo.sync_test_serial = m.sync_test_serial;
     // Launcher Debug switches for texture artifacts (0.1.60, Lies of P walls): a full barrier at every blit / copy and
     // render pass start, and zeroed new textures. Both are diagnostics; they cost frame time.
