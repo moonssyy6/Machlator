@@ -816,7 +816,8 @@ void Playback::video_thread() {
     AImageReader* reader = nullptr;
     ANativeWindow* window = nullptr;
     bool to_surface = false;
-    if (codec && AImageReader_new(info_.width, info_.height, AIMAGE_FORMAT_YUV_420_888, 4, &reader) == AMEDIA_OK &&
+    MLR_LOGI(kTag, "V6: using byte-buffer video decoding; ImageReader disabled");
+    if (false && codec && AImageReader_new(info_.width, info_.height, AIMAGE_FORMAT_YUV_420_888, 4, &reader) == AMEDIA_OK &&
         AImageReader_getWindow(reader, &window) == AMEDIA_OK &&
         AMediaCodec_configure(codec, fmt, window, nullptr, 0) == AMEDIA_OK) {
         to_surface = true;
@@ -1314,7 +1315,7 @@ struct TrackDecoder::Impl {
         codec = AMediaCodec_createDecoderByType(info.video_mime.c_str());
         if (!codec) return false;
         to_surface = false;
-        if (surface) {
+        if (false && surface) {
             ANativeWindow* window = nullptr;
             if (AImageReader_new(info.width, info.height, AIMAGE_FORMAT_YUV_420_888, 4, &reader) == AMEDIA_OK &&
                 AImageReader_getWindow(reader, &window) == AMEDIA_OK &&
