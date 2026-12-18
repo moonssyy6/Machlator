@@ -549,6 +549,33 @@ void record_composite_into(MlrMTLCommandBuffer* cb, MlrMTLTexture* src, uint32_t
             return;
         }
     }
+    // V3: alternate a direct swapchain clear with normal composition.
+    static uint64_t probe_frame = 0;
+    const uint64_t probe = probe_frame++ % 600;
+    if (probe == 0 || probe == 120)
+        MLR_LOGI(kTag, "V3 present probe: %s", probe == 0 ? "MAGENTA direct clear" : "normal composition");
+    if (probe < 120) {
+        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = swap_image;
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        vkCmdPipelineBarrier(cb->cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+        const VkClearColorValue magenta{{1.0f, 0.0f, 1.0f, 1.0f}};
+        vkCmdClearColorImage(cb->cmd, swap_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &magenta, 1,
+                             &b.subresourceRange);
+        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.dstAccessMask = 0;
+        vkCmdPipelineBarrier(cb->cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
+        return;
+    }
     const uint32_t sw = std::max(1u, src->vk_img.width), sh = std::max(1u, src->vk_img.height);
     uint32_t dw = ext.width, dh = ext.height;
     if (static_cast<uint64_t>(sw) * ext.height <= static_cast<uint64_t>(sh) * ext.width) {
