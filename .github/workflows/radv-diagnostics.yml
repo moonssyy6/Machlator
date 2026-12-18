@@ -1,0 +1,23 @@
+name: RADV diagnostics APK
+on:
+  push:
+    branches: [radv-diagnostics]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .deps
+          key: apk-toolchain-${{ hashFiles('tools/toolchain.py') }}
+      - name: Build experimental APK
+        run: sh ./build.sh build --keep-version --accept-licenses
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Machlator-RADV-diagnostics
+          path: work/Machlator.apk
+          if-no-files-found: error
