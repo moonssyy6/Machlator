@@ -549,33 +549,6 @@ void record_composite_into(MlrMTLCommandBuffer* cb, MlrMTLTexture* src, uint32_t
             return;
         }
     }
-    // V3: alternate a direct swapchain clear with normal composition.
-    static uint64_t probe_frame = 0;
-    const uint64_t probe = probe_frame++ % 600;
-    if (probe == 0 || probe == 120)
-        MLR_LOGI(kTag, "V3 present probe: %s", probe == 0 ? "MAGENTA direct clear" : "normal composition");
-    if (probe < 120) {
-        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-        b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        b.image = swap_image;
-        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(cb->cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
-        const VkClearColorValue magenta{{1.0f, 0.0f, 1.0f, 1.0f}};
-        vkCmdClearColorImage(cb->cmd, swap_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &magenta, 1,
-                             &b.subresourceRange);
-        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        b.dstAccessMask = 0;
-        vkCmdPipelineBarrier(cb->cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
-        return;
-    }
     const uint32_t sw = std::max(1u, src->vk_img.width), sh = std::max(1u, src->vk_img.height);
     uint32_t dw = ext.width, dh = ext.height;
     if (static_cast<uint64_t>(sw) * ext.height <= static_cast<uint64_t>(sh) * ext.width) {
@@ -605,7 +578,16 @@ void record_composite_into(MlrMTLCommandBuffer* cb, MlrMTLTexture* src, uint32_t
     const uint32_t rot = g_vk->swapchain_rotation();
     const bool hdr = g_vk->hdr_output_active();
     const bool pq = g_layer_pq.load(std::memory_order_acquire);
-    if (rot != 0 || hdr || pq || present_up::blit_darkens(src) || present_up::upscaler_for(sw, sh, dw, dh) != 0) {
+    // V4 diagnostic: alternate normal shader composition and raw transfer for SDR.
+    // Rotation and gamma may be wrong in transfer mode; this is intentional.
+    static uint64_t v4_frame = 0;
+    const uint64_t phase = v4_frame++ % 600;
+    const bool raw_probe = !hdr && !pq && phase < 300;
+    if (phase == 0 || phase == 300)
+        MLR_LOGI(kTag, "V4 present probe: %s srcFormat=%d dstFormat=%d rotation=%u",
+                 raw_probe ? "raw transfer" : "normal composition",
+                 static_cast<int>(src->vk_img.format), static_cast<int>(g_vk->swapchain_format()), rot);
+    if (!raw_probe && (rot != 0 || hdr || pq || present_up::blit_darkens(src) || present_up::upscaler_for(sw, sh, dw, dh) != 0)) {
         // A pre-rotated swapchain takes the shader copy: a blit cannot turn the picture. Nor PQ-encode it (HDR10), nor
         // tone-map a PQ frame to SDR, nor keep the brightness of an sRGB frame on a UNORM swapchain. An enlargement with
         // FSR 1 / SGSR 1 chosen runs the upscaler instead of the blit (and falls back to the blit when it cannot).
