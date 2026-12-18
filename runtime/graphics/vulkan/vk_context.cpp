@@ -387,6 +387,18 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
     VkPhysicalDeviceProperties props{};
     vkGetPhysicalDeviceProperties(physical_device_, &props);
     vkGetPhysicalDeviceMemoryProperties(physical_device_, &mem_props_);
+    MLR_LOGI("MLR_VKDRV", "GPU identity: %s api=%u.%u.%u vendor=0x%x device=0x%x",
+             props.deviceName, VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion),
+             VK_VERSION_PATCH(props.apiVersion), props.vendorID, props.deviceID);
+    for (uint32_t i = 0; i < mem_props_.memoryHeapCount; ++i) {
+        const auto& h = mem_props_.memoryHeaps[i];
+        MLR_LOGI("MLR_VKDRV", "Heap %u: bytes=%llu flags=0x%x", i,
+                 static_cast<unsigned long long>(h.size), h.flags);
+    }
+    for (uint32_t i = 0; i < mem_props_.memoryTypeCount; ++i) {
+        const auto& t = mem_props_.memoryTypes[i];
+        MLR_LOGI("MLR_VKDRV", "Type %u: heap=%u flags=0x%x", i, t.heapIndex, t.propertyFlags);
+    }
     max_sampler_aniso_ = props.limits.maxSamplerAnisotropy;
     buffer_image_granularity_ = std::max<VkDeviceSize>(1, props.limits.bufferImageGranularity);
     // vendorID / deviceID: on Turnip the deviceID carries the chip id (0x44030000 Adreno 825 = A8xx gen1;
@@ -418,6 +430,8 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
         VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         p2.pNext = &drv;
         vkGetPhysicalDeviceProperties2(physical_device_, &p2);
+        MLR_LOGI("MLR_VKDRV", "Driver id=%d name='%s' info='%s'", static_cast<int>(drv.driverID),
+                 drv.driverName, drv.driverInfo);
         driver_is_turnip_ = drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
         driver_is_qualcomm_ = drv.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
         MLR_LOGI(kTag, "Driver [%s]: id=%d name='%s' info='%s' driverVersion=0x%08x conformance=%u.%u.%u.%u",
@@ -1114,7 +1128,10 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
     dci.enabledExtensionCount = static_cast<uint32_t>(dev_exts.size());
     dci.ppEnabledExtensionNames = dev_exts.empty() ? nullptr : dev_exts.data();
 
-    if (vkCreateDevice(physical_device_, &dci, nullptr, &device_) != VK_SUCCESS) {
+    for (const char* ext : dev_exts) MLR_LOGI("MLR_VKDRV", "Enabled extension: %s", ext);
+    const VkResult device_result = vkCreateDevice(physical_device_, &dci, nullptr, &device_);
+    MLR_LOGI("MLR_VKDRV", "vkCreateDevice result=%d", static_cast<int>(device_result));
+    if (device_result != VK_SUCCESS) {
         MLR_LOGE(kTag, "vkCreateDevice failed");
         return false;
     }

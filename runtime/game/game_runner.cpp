@@ -1792,6 +1792,10 @@ gfx::vk::VkDriverConfig configure_driver(const RunnerConfig& cfg, const MarkerSe
     // Before the driver library is loaded (Mesa reads these on its first message / first traced command buffer).
     ::setenv("MESA_LOG", "file", 1);  // file only: not into logcat as well
     start_mesa_capture("Driver messages", "MESA_LOG_FILE");
+    for (const char* var : {"RADV_DEBUG", "RADV_PERFTEST"}) {
+        const char* value = std::getenv(var);
+        MLR_LOGI(kTag, "%s=%s (RADV environment)", var, value ? value : "<unset>");
+    }
     bool tu_perf = false;  // the flag "perf" itself ("perfc" / "perfcraw" are counters)
     bool tu_mode = false;  // "gmem" / "sysmem": the user picked how Turnip renders passes
     for (size_t b = 0; b <= cfg.tu_debug.size();) {

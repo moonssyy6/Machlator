@@ -471,7 +471,7 @@ extern "C" void darwin_log_memory_owners() {
             const char* name = line + name_at;
             if (std::strstr(name, kGuestVmaName)) cur = kGuest;
             else if (std::strstr(name, "[anon:scudo") || std::strstr(name, "[anon:libc_malloc") || std::strstr(name, "[heap]")) cur = kHeap;
-            else if (std::strstr(name, "kgsl")) cur = kGpu;
+            else if (std::strstr(name, "kgsl") || std::strncmp(name, "/dev/dri/", 9) == 0 || std::strncmp(name, "/dev/mali", 9) == 0) cur = kGpu;
             else if (name[0] == '/') cur = (std::strncmp(name, "/storage/", 9) == 0 || std::strncmp(name, "/sdcard/", 8) == 0 ||
                                            std::strstr(name, ".app/")) ? kGameFiles : kOtherFiles;
             else cur = kOtherAnon;

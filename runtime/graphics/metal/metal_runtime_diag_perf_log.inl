@@ -1028,6 +1028,7 @@ void log_frame_pacing(uint64_t frames_now, uint64_t draws_now) {
              static_cast<unsigned long long>(cur.ph - prev.ph), static_cast<unsigned long long>(cur.l - prev.l),
              static_cast<unsigned long long>(cur.sig - prev.sig));
     log_device_thermal_state();
+    if (cur.draws == 0) MLR_LOGW(kTag, "Zero-draw watchdog: no game draws counted after %.1fs window", secs);
     log_cpu_threads_window(secs, df);
     stage0::log_window(secs, df);
     heapmem::log_stats(secs);
@@ -1359,7 +1360,7 @@ void log_frame_pacing(uint64_t frames_now, uint64_t draws_now) {
         // Who holds that memory, once a minute and off this thread (the present path): reading /proc/self/smaps
         // takes tens of milliseconds here.
         static uint32_t s_owner_tick = 0;
-        if (s_owner_tick++ % 6 == 0) std::thread(darwin_log_memory_owners).detach();
+        if (cur.draws == 0 || s_owner_tick++ % 6 == 0) std::thread(darwin_log_memory_owners).detach();
         s_prev_tlv = tlv.slow_calls;
         s_prev_big_n = big_n;
         s_prev_big_bytes = big_bytes;
