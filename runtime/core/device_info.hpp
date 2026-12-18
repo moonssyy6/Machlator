@@ -46,6 +46,7 @@ inline int cpu_mask_reference() {
 
 // The GPU, from the Vulkan physical device (vk_context.cpp calls this once the device is chosen).
 void set_gpu_identity(uint32_t vendor_id, uint32_t device_id, const char* vk_device_name);
+inline std::atomic<bool> g_radv_wide_bda{false};
 bool gpu_known();
 uint32_t gpu_vendor_id();    // Vulkan vendorID (0x5143 Qualcomm, 0x13B5 Arm, ...), 0 before Vulkan
 uint32_t gpu_device_id();

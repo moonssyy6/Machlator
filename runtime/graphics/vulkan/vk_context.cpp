@@ -434,6 +434,8 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
         MLR_LOGI("MLR_VKDRV", "Driver id=%d name='%s' info='%s'", static_cast<int>(drv.driverID),
                  drv.driverName, drv.driverInfo);
         radv_compat = drv.driverID == VK_DRIVER_ID_MESA_RADV;
+        device::g_radv_wide_bda.store(radv_compat, std::memory_order_relaxed);
+        if (radv_compat) MLR_LOGI("MLR_VKDRV", "V5 RADV pointer guard: 48-bit address range");
         driver_is_turnip_ = drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
         driver_is_qualcomm_ = drv.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
         MLR_LOGI(kTag, "Driver [%s]: id=%d name='%s' info='%s' driverVersion=0x%08x conformance=%u.%u.%u.%u",

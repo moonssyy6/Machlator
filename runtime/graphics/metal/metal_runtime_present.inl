@@ -578,16 +578,7 @@ void record_composite_into(MlrMTLCommandBuffer* cb, MlrMTLTexture* src, uint32_t
     const uint32_t rot = g_vk->swapchain_rotation();
     const bool hdr = g_vk->hdr_output_active();
     const bool pq = g_layer_pq.load(std::memory_order_acquire);
-    // V4 diagnostic: alternate normal shader composition and raw transfer for SDR.
-    // Rotation and gamma may be wrong in transfer mode; this is intentional.
-    static uint64_t v4_frame = 0;
-    const uint64_t phase = v4_frame++ % 600;
-    const bool raw_probe = !hdr && !pq && phase < 300;
-    if (phase == 0 || phase == 300)
-        MLR_LOGI(kTag, "V4 present probe: %s srcFormat=%d dstFormat=%d rotation=%u",
-                 raw_probe ? "raw transfer" : "normal composition",
-                 static_cast<int>(src->vk_img.format), static_cast<int>(g_vk->swapchain_format()), rot);
-    if (!raw_probe && (rot != 0 || hdr || pq || present_up::blit_darkens(src) || present_up::upscaler_for(sw, sh, dw, dh) != 0)) {
+    if (rot != 0 || hdr || pq || present_up::blit_darkens(src) || present_up::upscaler_for(sw, sh, dw, dh) != 0) {
         // A pre-rotated swapchain takes the shader copy: a blit cannot turn the picture. Nor PQ-encode it (HDR10), nor
         // tone-map a PQ frame to SDR, nor keep the brightness of an sRGB frame on a UNORM swapchain. An enlargement with
         // FSR 1 / SGSR 1 chosen runs the upscaler instead of the blit (and falls back to the blit when it cannot).
