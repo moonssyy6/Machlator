@@ -720,10 +720,15 @@ void register_buffer_range(uint64_t base, uint64_t size, std::string label, cons
     // The translator's pointer guard (air_lower_memory.cpp) treats addresses >= 1 TiB as wild (reads go to the null
     // buffer).
     constexpr uint64_t kMaxGuardedBda = 1ULL << 40;
-    if (base + size > kMaxGuardedBda) {
+    const bool radv = device::g_radv_wide_bda.load(std::memory_order_relaxed);
+    const uint64_t end = base + size - 1;
+    const bool valid_range = end >= base && (radv
+        ? ((base < (1ULL << 47) && end < (1ULL << 47)) || base >= 0xffff800000000000ULL)
+        : end < kMaxGuardedBda);
+    if (!valid_range) {
         static std::atomic<uint32_t> s_warn{0};
         if (s_warn.fetch_add(1, std::memory_order_relaxed) < 5) {
-            MLR_LOGE("MLR_MTL", "Buffer '%s' at 0x%llx (+%llu) is above the shader pointer guard limit 0x%llx: "
+            MLR_LOGE("MLR_MTL", "Buffer '%s' at 0x%llx (+%llu) is outside the shader pointer guard range (legacy limit 0x%llx): "
                      "shaders will read zeros from it (raise kWildAddrLimit in air_lower.hpp)",
                      label.c_str(), static_cast<unsigned long long>(base), static_cast<unsigned long long>(size),
                      static_cast<unsigned long long>(kMaxGuardedBda));

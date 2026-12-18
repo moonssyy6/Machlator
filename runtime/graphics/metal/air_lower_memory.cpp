@@ -60,8 +60,14 @@ uint32_t AirLowering::guard_addr(uint32_t addr_u64, uint32_t* mask_out) {
     };
     uint32_t lo = 0, hi = 0;
     split_u64(addr_u64, lo, hi);
-    const uint32_t below_limit = op(176 /* OpULessThan */, t_bool,
-                                    {hi, spv.const_u32(static_cast<uint32_t>((device::g_radv_wide_bda.load(std::memory_order_relaxed) ? (1ULL << 48) : kWildAddrLimit) >> 32))});
+    uint32_t below_limit = op(176 /* OpULessThan */, t_bool,
+                                    {hi, spv.const_u32(static_cast<uint32_t>(kWildAddrLimit >> 32))});
+    if (device::g_radv_wide_bda.load(std::memory_order_relaxed)) {
+        // RADV can return sign-extended canonical 48-bit GPU virtual addresses.
+        const uint32_t low_range = op(176, t_bool, {hi, spv.const_u32(0x8000u)});
+        const uint32_t high_range = op(174, t_bool, {hi, spv.const_u32(0xffff8000u)});
+        below_limit = op(166, t_bool, {low_range, high_range});
+    }
     const uint32_t hi_nz = op(171 /* OpINotEqual */, t_bool, {hi, spv.const_u32(0)});
     const uint32_t lo_ok = op(174 /* OpUGreaterThanEqual */, t_bool,
                               {lo, spv.const_u32(static_cast<uint32_t>(kNullGuardLimit))});
@@ -135,8 +141,14 @@ uint32_t AirLowering::store_addr(uint32_t addr_u64) {
     };
     uint32_t lo = 0, hi = 0;
     split_u64(addr_u64, lo, hi);
-    const uint32_t below_limit = op(176 /* OpULessThan */, t_bool,
-                                    {hi, spv.const_u32(static_cast<uint32_t>((device::g_radv_wide_bda.load(std::memory_order_relaxed) ? (1ULL << 48) : kWildAddrLimit) >> 32))});
+    uint32_t below_limit = op(176 /* OpULessThan */, t_bool,
+                                    {hi, spv.const_u32(static_cast<uint32_t>(kWildAddrLimit >> 32))});
+    if (device::g_radv_wide_bda.load(std::memory_order_relaxed)) {
+        // RADV can return sign-extended canonical 48-bit GPU virtual addresses.
+        const uint32_t low_range = op(176, t_bool, {hi, spv.const_u32(0x8000u)});
+        const uint32_t high_range = op(174, t_bool, {hi, spv.const_u32(0xffff8000u)});
+        below_limit = op(166, t_bool, {low_range, high_range});
+    }
     const uint32_t hi_nz = op(171 /* OpINotEqual */, t_bool, {hi, spv.const_u32(0)});
     const uint32_t lo_ok = op(174 /* OpUGreaterThanEqual */, t_bool,
                               {lo, spv.const_u32(static_cast<uint32_t>(kNullGuardLimit))});

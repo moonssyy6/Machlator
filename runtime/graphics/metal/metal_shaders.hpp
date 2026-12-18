@@ -482,7 +482,7 @@ bool translate_linked_vertex_to_spirv(
 //      and keeps the compiled pipelines of the shaders that did not change.
 // v67 (2026-12-13): a kernel's [[stage_in]] reads 8- and 16-bit attribute formats (normalized, integer, half): Unity's
 //      hull kernels fetch the mesh's own vertex streams.
-constexpr uint32_t kShaderCacheVersion = 68;
+constexpr uint32_t kShaderCacheVersion = 69;
 
 // Compute [[stage_in]] (a kernel fetching through the MTLStageInputOutputDescriptor of its pipeline: UE4's and
 // Unity's hull kernels). The descriptor is pipeline state: specialization constants SpecId kStageInSpecBase +
