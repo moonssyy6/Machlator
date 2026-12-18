@@ -425,6 +425,7 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
                  types.c_str(), static_cast<int>(find_memory_type(~0u, coh)),
                  static_cast<int>(find_memory_type(~0u, coh | VK_MEMORY_PROPERTY_HOST_CACHED_BIT)));
     }
+    bool radv_compat = false;
     if (props.apiVersion >= VK_API_VERSION_1_2 && vkGetPhysicalDeviceProperties2) {
         VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
         VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -432,6 +433,7 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
         vkGetPhysicalDeviceProperties2(physical_device_, &p2);
         MLR_LOGI("MLR_VKDRV", "Driver id=%d name='%s' info='%s'", static_cast<int>(drv.driverID),
                  drv.driverName, drv.driverInfo);
+        radv_compat = drv.driverID == VK_DRIVER_ID_MESA_RADV;
         driver_is_turnip_ = drv.driverID == VK_DRIVER_ID_MESA_TURNIP;
         driver_is_qualcomm_ = drv.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
         MLR_LOGI(kTag, "Driver [%s]: id=%d name='%s' info='%s' driverVersion=0x%08x conformance=%u.%u.%u.%u",
@@ -1023,7 +1025,8 @@ bool VkContext::init(ANativeWindow* window, uint32_t width, uint32_t height, con
     }
     VkPhysicalDeviceShaderModuleIdentifierFeaturesEXT en_smi{
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MODULE_IDENTIFIER_FEATURES_EXT};
-    if (smi_ext && smi_feat.shaderModuleIdentifier && has_cache_control_ && module_ids_requested_) {
+    if (radv_compat) MLR_LOGI("MLR_VKDRV", "RADV compatibility experiment: shader module identifiers disabled; use full SPIR-V");
+    if (!radv_compat && smi_ext && smi_feat.shaderModuleIdentifier && has_cache_control_ && module_ids_requested_) {
         en_smi.shaderModuleIdentifier = VK_TRUE;
         *enable_tail = &en_smi;
         enable_tail = &en_smi.pNext;
